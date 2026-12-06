@@ -4,3 +4,4 @@ obj/
 .vs/
 # payloads written by the samples at run time
 *.bin
+artifacts/
