@@ -1,0 +1,19 @@
+# Jekyll config for the published docs site (https://zero.protobuf-net.dev), following
+# protobuf-net's own (https://docs.protobuf-net.dev). Pinned here rather than left to GitHub's
+# defaults, which take the site title and description from the repo's name and description.
+
+title: protobuf-net.Zero
+description: Experimental protobuf for C# with no runtime at all
+url: https://zero.protobuf-net.dev
+
+theme: jekyll-theme-cayman
+
+# these ship as NuGet packages, not tarballs: no "Download .zip" buttons in the header
+show_downloads: false
+
+# the page title is taken from its first heading; without this it reads twice, banner then body
+titles_from_headings:
+  strip_title: true
+
+plugins:
+  - jekyll-sitemap

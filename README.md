@@ -5,7 +5,9 @@ no BCL, no GC, no exceptions, no reflection — in the style of
 [bflat](https://github.com/bflattened/bflat)'s `--stdlib:zero` and
 [zerosharp](https://github.com/MichalStrehovsky/zerosharp)?
 
-This is research, not a product. Nothing here is supported, packaged, or stable.
+This is research, not a product: super early, experimental, and unsupported.
+
+**Docs: [zero.protobuf-net.dev](https://zero.protobuf-net.dev)** (source in `docs/`).
 
 ## What is here
 
@@ -20,13 +22,15 @@ This is research, not a product. Nothing here is supported, packaged, or stable.
 | `src/ProtoBuf.Zero.Sdk` | packs the corlib and the plumbing below as an MSBuild SDK |
 | `src/Zero.props`, `src/ZeroApp.targets` | the build plumbing for zero libraries and zero executables |
 | `samples/HelloZero` | a complete zero app, built by `build.ps1` from the packed packages alone |
+| `docs/` | the published docs site (GitHub Pages, Jekyll) |
 | `notes/findings.md` | what it took, and what a zero world does and does not give you |
 | `build.ps1` | builds everything and runs the round-trip in both directions |
 
 ## Packages (0.1-alpha)
 
 Two packages, versioned by Nerdbank.GitVersioning (`0.1.N-alpha`), packed by `build.ps1` into
-`artifacts/packages` and uploaded by CI. Not published anywhere.
+`artifacts/packages` and uploaded by CI. Running the CI workflow by hand on `main` publishes them
+to NuGet, through trusted publishing.
 
 - **`ProtoBuf.Zero`** — the library, with the generator inside as an analyzer. No dependencies:
   it was compiled against a subset of `System.Runtime`, so it works on ordinary .NET 10 as is.
