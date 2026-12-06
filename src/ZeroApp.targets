@@ -1,0 +1,44 @@
+<Project>
+  <!--
+    For a zero *executable*: Native AOT with ZeroCorlib as the System module, and a link step
+    with no runtime behind it. See notes/findings.md for why each piece is here.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PublishAot>true</PublishAot>
+    <IlcSystemModule>ZeroCorlib</IlcSystemModule>
+    <EntryPointSymbol>__managed__Main</EntryPointSymbol>
+    <!-- without a runtime to rehydrate it, dehydrated static data leaves string literals empty -->
+    <IlcDehydrate>false</IlcDehydrate>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <!-- otherwise ILC exports the runtime's debugger header, which only the runtime defines -->
+    <DebuggerSupport>false</DebuggerSupport>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <DirectPInvoke Include="kernel32" />
+  </ItemGroup>
+
+  <!-- The SDK links the full NativeAOT runtime (GC, bootstrapper, CRT); we have none of it. -->
+  <Target Name="ZeroLinkInputs" AfterTargets="SetupOSSpecificProps">
+    <ItemGroup>
+      <LinkerArg Remove="@(LinkerArg)" />
+      <LinkerArg Include="kernel32.lib libvcruntime.lib" />
+      <LinkerArg Include="/NOLOGO /MANIFEST:NO /INCREMENTAL:NO /NODEFAULTLIB" />
+      <LinkerArg Include="/ENTRY:$(EntryPointSymbol) /SUBSYSTEM:CONSOLE /NOEXP /NOIMPLIB" />
+      <LinkerArg Include="/OPT:REF /OPT:ICF" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="ZeroIlcInputs" BeforeTargets="WriteIlcRspFileForCompilation" DependsOnTargets="PrepareForILLink">
+    <ItemGroup>
+      <!-- ILC would mirror these as AppContext switches; there is no AppContext. -->
+      <RuntimeHostConfigurationOption Remove="@(RuntimeHostConfigurationOption)" />
+      <!-- ILC roots [RuntimeExport]s only in input modules, or in these. The SDK lists CoreLib,
+           which is not our System module; ZeroCorlib's transition stubs need rooting instead. -->
+      <UnmanagedEntryPointsAssembly Remove="@(UnmanagedEntryPointsAssembly)" />
+      <UnmanagedEntryPointsAssembly Include="$(IlcSystemModule),HIDDEN" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -1,21 +1,18 @@
 using System;
+using ProtoBuf.Zero;
 
-// 1. build a Person, serialize it, dump the bytes and save them to person.bin
-// 2. read person.bin back from disk, decode, and check every field
+// 1. build a Person, serialize it through the generic API, dump it, save it to person.bin
+// 2. read person.bin back from disk, decode into a view, and check every field
 // 3. if golden.bin exists (written by real protobuf-net), decode that too
-internal static unsafe class Program
+internal static class Program
 {
     private static int Main()
     {
-        int* scores = (int*)Alloc(3 * sizeof(int));
-        scores[0] = 1; scores[1] = 150; scores[2] = -2;
-
         Person person = default;
         person.Id = 42;
         person.Name = "Zoë 🦀"; // two-byte and four-byte UTF-8
-        person.Scores = scores;
-        person.ScoreCount = 3;
-        person.HasAddress = true;
+        person.Scores = [1, 150, -2];          // constant data: no array, no allocation
+        person.AddressSpecified = true;
         person.Address.City = "Cambridge";
         person.Address.Zip = 2139;
         person.Delta = -1234567890123;
@@ -23,38 +20,35 @@ internal static unsafe class Program
         person.Balance = 3.25;
         person.Flags = 0xDEADBEEF;
 
-        int size = PersonSerializer.Measure(ref person);
-        byte* buffer = Alloc(size);
-        ProtoWriter writer = new ProtoWriter(buffer, size);
-        PersonSerializer.Write(ref writer, ref person);
-        if (writer.Overflow || writer.Length != size) return Fail("serialize: measured size disagrees with written size");
+        int size = ProtoSerializer.Measure(in person);
+        Span<byte> buffer = Native.Alloc<byte>(size);
+        if (!ProtoSerializer.TrySerialize(in person, buffer, out int written) || written != size)
+            return Fail("serialize: measured size disagrees with written size");
 
         Out.Str("wrote "); Out.Int(size); Out.Line(" bytes:");
-        Out.HexDump(buffer, size); Out.NewLine();
+        Out.HexDump(buffer); Out.NewLine();
 
-        if (!WriteAllBytes("person.bin", buffer, size)) return Fail("could not write person.bin");
+        if (!Native.WriteAllBytes("person.bin", buffer)) return Fail("could not write person.bin");
 
-        byte* readBack = Alloc(4096);
-        int readLen = ReadAllBytes("person.bin", readBack, 4096);
+        Span<byte> readBack = Native.Alloc<byte>(4096);
+        int readLen = Native.ReadAllBytes("person.bin", readBack);
         if (readLen != size) return Fail("person.bin: unexpected length");
 
         PersonView view = NewView();
-        ProtoReader reader = new ProtoReader(readBack, readLen);
-        if (!PersonSerializer.Read(ref reader, ref view)) return Fail("deserialize person.bin failed");
+        if (!ProtoSerializer.TryDeserialize(readBack.Slice(0, readLen), ref view)) return Fail("deserialize person.bin failed");
         Out.Line("person.bin decoded:");
-        Print(ref view);
-        if (!Matches(ref person, ref view)) return Fail("round-trip mismatch");
+        Print(in view);
+        if (!Matches(in person, in view)) return Fail("round-trip mismatch");
         Out.Line("round-trip: OK");
 
-        int goldenLen = ReadAllBytes("golden.bin", readBack, 4096);
+        int goldenLen = Native.ReadAllBytes("golden.bin", readBack);
         if (goldenLen >= 0)
         {
             PersonView golden = NewView();
-            ProtoReader goldenReader = new ProtoReader(readBack, goldenLen);
-            if (!PersonSerializer.Read(ref goldenReader, ref golden)) return Fail("deserialize golden.bin failed");
+            if (!ProtoSerializer.TryDeserialize(readBack.Slice(0, goldenLen), ref golden)) return Fail("deserialize golden.bin failed");
             Out.Str("golden.bin ("); Out.Int(goldenLen); Out.Line(" bytes, from protobuf-net) decoded:");
-            Print(ref golden);
-            if (!Matches(ref person, ref golden)) return Fail("golden.bin disagrees with the expected values");
+            Print(in golden);
+            if (!Matches(in person, in golden)) return Fail("golden.bin disagrees with the expected values");
             Out.Line("golden: OK");
         }
         else
@@ -64,9 +58,12 @@ internal static unsafe class Program
 
         // Deliberately truncated input must fail cleanly rather than read past the end.
         PersonView bad = NewView();
-        ProtoReader truncated = new ProtoReader(buffer, size - 3);
-        if (PersonSerializer.Read(ref truncated, ref bad)) return Fail("truncated payload was accepted");
+        if (ProtoSerializer.TryDeserialize(buffer.Slice(0, size - 3), ref bad)) return Fail("truncated payload was accepted");
         Out.Line("truncated payload rejected: OK");
+
+        // Too small a destination must report failure, not write past it.
+        if (ProtoSerializer.TrySerialize(in person, buffer.Slice(0, size - 1), out _)) return Fail("undersized buffer was accepted");
+        Out.Line("undersized buffer rejected: OK");
 
         return 0;
     }
@@ -74,43 +71,40 @@ internal static unsafe class Program
     private static PersonView NewView()
     {
         PersonView view = default;
-        view.Scores = (int*)Alloc(16 * sizeof(int));
-        view.ScoreCapacity = 16;
+        view.ScoreStorage = Native.Alloc<int>(16);
         return view;
     }
 
-    private static bool Matches(ref Person expected, ref PersonView actual)
+    private static bool Matches(in Person expected, in PersonView actual)
     {
-        if (actual.Id != expected.Id || actual.ScoreCount != expected.ScoreCount
-            || actual.HasAddress != expected.HasAddress || actual.Address.Zip != expected.Address.Zip
-            || actual.Delta != expected.Delta || actual.Temperature != expected.Temperature
-            || actual.Balance != expected.Balance || actual.Flags != expected.Flags)
+        if (actual.Id != expected.Id || actual.AddressSpecified != expected.AddressSpecified
+            || actual.Address.Zip != expected.Address.Zip || actual.Delta != expected.Delta
+            || actual.Temperature != expected.Temperature || actual.Balance != expected.Balance
+            || actual.Flags != expected.Flags || actual.Scores.Length != expected.Scores.Length)
             return false;
-        for (int i = 0; i < expected.ScoreCount; i++)
+        for (int i = 0; i < expected.Scores.Length; i++)
             if (actual.Scores[i] != expected.Scores[i]) return false;
         return SameText(expected.Name, actual.Name) && SameText(expected.Address.City, actual.Address.City);
     }
 
-    private static bool SameText(string expected, Utf8View actual)
+    private static bool SameText(ReadOnlySpan<char> expected, ReadOnlySpan<byte> actual)
     {
-        int len = Sizes.Utf8(expected);
-        if (len != actual.Length) return false;
-        byte* tmp = Alloc(len);
-        fixed (char* c = expected) Utf8.Encode(c, expected.Length, tmp);
-        for (int i = 0; i < len; i++) if (tmp[i] != actual.Ptr[i]) return false;
-        return true;
+        Span<byte> utf8 = Native.Alloc<byte>(Utf8.Count(expected));
+        Utf8.Encode(expected, utf8);
+        return utf8.SequenceEqual(actual);
     }
 
-    private static void Print(ref PersonView v)
+    private static unsafe void Print(in PersonView v)
     {
         Out.Str("  id          = "); Out.Int(v.Id); Out.NewLine();
-        Out.Str("  name        = "); Out.Bytes(v.Name.Ptr, v.Name.Length); Out.Str("  ("); Out.Int(v.Name.Length); Out.Line(" UTF-8 bytes)");
+        Out.Str("  name        = "); Out.Bytes(v.Name); Out.Str("  ("); Out.Int(v.Name.Length); Out.Line(" UTF-8 bytes)");
         Out.Str("  scores      = [");
-        for (int i = 0; i < v.ScoreCount; i++) { if (i != 0) Out.Str(", "); Out.Int(v.Scores[i]); }
+        bool first = true;
+        foreach (int score in v.Scores) { if (!first) Out.Str(", "); first = false; Out.Int(score); }
         Out.Line("]");
-        if (v.HasAddress)
+        if (v.AddressSpecified)
         {
-            Out.Str("  address     = { city = "); Out.Bytes(v.Address.City.Ptr, v.Address.City.Length);
+            Out.Str("  address     = { city = "); Out.Bytes(v.Address.City);
             Out.Str(", zip = "); Out.Int(v.Address.Zip); Out.Line(" }");
         }
         Out.Str("  delta       = "); Out.Int(v.Delta); Out.NewLine();
@@ -120,43 +114,9 @@ internal static unsafe class Program
         Out.Str("  flags       = 0x"); Out.Hex(v.Flags, 8); Out.NewLine();
     }
 
-    private static int Fail(string message)
+    private static int Fail(ReadOnlySpan<char> message)
     {
         Out.Str("FAIL: "); Out.Line(message);
         return 1;
-    }
-
-    // Leaks by design: the process is short-lived and there is no GC to hand memory back to.
-    private static byte* Alloc(int bytes)
-        => (byte*)Native.VirtualAlloc(null, (nuint)(bytes == 0 ? 1 : bytes), Native.MEM_COMMIT_RESERVE, Native.PAGE_READWRITE);
-
-    private static char* ToWide(string s)
-    {
-        char* p = (char*)Alloc((s.Length + 1) * sizeof(char));
-        fixed (char* c = s) for (int i = 0; i < s.Length; i++) p[i] = c[i];
-        p[s.Length] = '\0';
-        return p;
-    }
-
-    private static bool WriteAllBytes(string path, byte* data, int length)
-    {
-        nint h = Native.CreateFileW(ToWide(path), Native.GENERIC_WRITE, 0, null, Native.CREATE_ALWAYS, 0, default);
-        if (Native.IsInvalid(h)) return false;
-        int written;
-        bool ok = Native.WriteFile(h, data, length, &written, null) != 0 && written == length;
-        Native.CloseHandle(h);
-        return ok;
-    }
-
-    // -1 if the file cannot be opened.
-    private static int ReadAllBytes(string path, byte* buffer, int capacity)
-    {
-        nint h = Native.CreateFileW(ToWide(path), Native.GENERIC_READ, 1, null, Native.OPEN_EXISTING, 0, default);
-        if (Native.IsInvalid(h)) return -1;
-        int total = 0, read;
-        while (total < capacity && Native.ReadFile(h, buffer + total, capacity - total, &read, null) != 0 && read > 0)
-            total += read;
-        Native.CloseHandle(h);
-        return total;
     }
 }

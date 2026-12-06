@@ -14,7 +14,7 @@ if (-not (Get-Command vswhere -ErrorAction SilentlyContinue)) {
 
 dotnet publish "$root/src/ZeroMvp" -c Release
 if ($LASTEXITCODE) { throw "ZeroMvp publish failed" }
-$exe = "$root/src/ZeroMvp/bin/Release/net8.0/win-x64/publish/ZeroMvp.exe"
+$exe = "$root/src/ZeroMvp/bin/Release/net10.0/win-x64/publish/ZeroMvp.exe"
 
 $run = Join-Path $root 'artifacts/run'
 New-Item -ItemType Directory -Force $run | Out-Null

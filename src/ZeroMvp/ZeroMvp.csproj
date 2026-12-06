@@ -1,67 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
-
-  <!--
-    A "zero" build: no BCL, no GC, no exceptions, no reflection. The assembly is its own
-    System module (IlcSystemModule), so MinCorlib.cs supplies every System type the C#
-    compiler and ILC need. Built with the SDK's own Native AOT toolchain (no bflat).
-  -->
+  <!-- A zero executable: ZeroCorlib as the System module, ProtoBuf.Zero as an ordinary library. -->
+  <Import Project="../Zero.props" />
+  <Import Project="../ZeroApp.targets" />
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0</TargetFramework>
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Nullable>disable</Nullable>
-    <ImplicitUsings>disable</ImplicitUsings>
-    <LangVersion>latest</LangVersion>
-
-    <NoStdLib>true</NoStdLib>
-    <NoConfig>true</NoConfig>
-    <RuntimeMetadataVersion>v4.0.30319</RuntimeMetadataVersion>
-    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
-    <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
-    <!-- Nerdbank.GitVersioning still computes the version, but its generated attributes name
-         System.Reflection types that do not exist in this System module. -->
-    <GenerateAssemblyVersionInfo>false</GenerateAssemblyVersionInfo>
-
-    <PublishAot>true</PublishAot>
-    <IlcSystemModule>ZeroMvp</IlcSystemModule>
-    <EntryPointSymbol>__managed__Main</EntryPointSymbol>
-    <!-- .NET 8+ dehydrates static data by default; without a runtime to rehydrate it,
-         string literals come out empty (zerosharp#44). -->
-    <IlcDehydrate>false</IlcDehydrate>
-    <OptimizationPreference>Size</OptimizationPreference>
+    <!-- keep the generated source on disk, so it can be read and reviewed -->
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
   </PropertyGroup>
-
   <ItemGroup>
-    <DirectPInvoke Include="kernel32" />
+    <ProjectReference Include="../ZeroCorlib/ZeroCorlib.csproj" />
+    <ProjectReference Include="../ProtoBuf.Zero/ProtoBuf.Zero.csproj" />
+    <ProjectReference Include="../ProtoBuf.Zero.Generator/ProtoBuf.Zero.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
-
-  <!-- This is not .NET: drop every reference the SDK added. -->
-  <Target Name="CustomizeReferences" BeforeTargets="BeforeCompile" AfterTargets="FindReferenceAssembliesForReferences">
-    <ItemGroup>
-      <ReferencePathWithRefAssemblies Remove="@(ReferencePathWithRefAssemblies)" />
-      <ReferencePath Remove="@(ReferencePath)" />
-    </ItemGroup>
-  </Target>
-
-  <!-- The SDK links the full NativeAOT runtime (GC, bootstrapper, CRT). We have none of that:
-       link only our object, kernel32, and the static vcruntime for the memset/memcpy the JIT
-       emits for struct init/copy. -->
-  <Target Name="ZeroLinkInputs" AfterTargets="SetupOSSpecificProps">
-    <ItemGroup>
-      <LinkerArg Remove="@(LinkerArg)" />
-      <LinkerArg Include="kernel32.lib libvcruntime.lib" />
-      <LinkerArg Include="/NOLOGO /MANIFEST:NO /INCREMENTAL:NO /NODEFAULTLIB" />
-      <LinkerArg Include="/ENTRY:$(EntryPointSymbol) /SUBSYSTEM:CONSOLE /NOEXP /NOIMPLIB" />
-      <LinkerArg Include="/OPT:REF /OPT:ICF" />
-    </ItemGroup>
-  </Target>
-
-  <!-- ILC would mirror these as AppContext switches; there is no AppContext. -->
-  <Target Name="RemoveHostConfigurationOptions" BeforeTargets="WriteIlcRspFileForCompilation" DependsOnTargets="PrepareForILLink">
-    <ItemGroup>
-      <RuntimeHostConfigurationOption Remove="@(RuntimeHostConfigurationOption)" />
-    </ItemGroup>
-  </Target>
-
 </Project>

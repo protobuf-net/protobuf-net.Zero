@@ -1,4 +1,7 @@
-// Hand-written stand-in for what a generator would emit, for this schema:
+using System;
+using ProtoBuf.Zero;
+
+// The schema, as protobuf:
 //
 //   message Address { string city = 1; int32 zip = 2; }
 //   message Person {
@@ -12,130 +15,58 @@
 //     fixed32 flags = 8;
 //   }
 //
-// Two shapes per message: an "owned" one to write from (strings are string literals, the
-// repeated field is caller memory), and a "view" one to read into (zero-copy over the input).
+// Each message has two shapes: an *owned* one to write from, and a *view* to read into, which
+// borrows from the payload. The annotated declarations are what a consumer would write.
 
-internal struct Address
+[ProtoContract]
+internal ref partial struct Person
 {
-    public string City;
-    public int Zip;
+    [ProtoMember(1)] public int Id;
+    [ProtoMember(2)] public string Name;
+    [ProtoMember(3, IsPacked = true)] public ReadOnlySpan<int> Scores;
+    [ProtoMember(4)] public Address Address;
+    public bool AddressSpecified;      // protobuf-net's presence convention
+    [ProtoMember(5, DataFormat = DataFormat.ZigZag)] public long Delta;
+    [ProtoMember(6)] public int Temperature;
+    [ProtoMember(7)] public double Balance;
+    [ProtoMember(8, DataFormat = DataFormat.FixedSize)] public uint Flags;
 }
 
-internal unsafe struct Person
+[ProtoContract]
+internal partial struct Address
+{
+    [ProtoMember(1)] public string City;
+    [ProtoMember(2)] public int Zip;
+}
+
+internal ref partial struct PersonView
 {
     public int Id;
-    public string Name;
-    public int* Scores;
+    public ReadOnlySpan<byte> Name;     // UTF-8, borrowed from the payload
+    public Span<int> ScoreStorage;      // caller-supplied
     public int ScoreCount;
-    public bool HasAddress;
-    public Address Address;
-    public long Delta;
-    public int Temperature;
-    public double Balance;
-    public uint Flags;
-}
-
-internal struct AddressView
-{
-    public Utf8View City;
-    public int Zip;
-}
-
-internal unsafe struct PersonView
-{
-    public int Id;
-    public Utf8View Name;
-    public int* Scores;        // caller-supplied storage
-    public int ScoreCapacity;
-    public int ScoreCount;
-    public bool HasAddress;
     public AddressView Address;
+    public bool AddressSpecified;
     public long Delta;
     public int Temperature;
     public double Balance;
     public uint Flags;
+
+    public readonly ReadOnlySpan<int> Scores => ScoreStorage.Slice(0, ScoreCount);
 }
 
-internal static unsafe class AddressSerializer
+internal ref partial struct AddressView
 {
-    public static int Measure(ref Address value)
-    {
-        int size = 0;
-        if (value.City != null) size += Sizes.Tag(1) + Sizes.LengthDelimited(Sizes.Utf8(value.City));
-        if (value.Zip != 0) size += Sizes.Tag(2) + Sizes.Varint((ulong)(long)value.Zip);
-        return size;
-    }
-
-    public static void Write(ref ProtoWriter writer, ref Address value)
-    {
-        if (value.City != null) { writer.WriteTag(1, WireType.LengthDelimited); writer.WriteString(value.City); }
-        if (value.Zip != 0) { writer.WriteTag(2, WireType.Varint); writer.WriteInt32(value.Zip); }
-    }
-
-    public static bool Read(ref ProtoReader reader, ref AddressView value)
-    {
-        while (reader.TryReadTag(out int field, out WireType wt))
-        {
-            bool ok;
-            switch (field)
-            {
-                case 1 when wt == WireType.LengthDelimited: ok = reader.TryReadString(out value.City); break;
-                case 2 when wt == WireType.Varint: ok = reader.TryReadInt32(out value.Zip); break;
-                default: ok = reader.TrySkip(field, wt); break;
-            }
-            if (!ok) return false;
-        }
-        return reader.AtEnd;
-    }
+    public ReadOnlySpan<byte> City;
+    public int Zip;
 }
 
-internal static unsafe class PersonSerializer
+// ---- hand-written: the read half (views), which the generator does not produce yet ----
+// The write half - IProtoMessage<T> for Person and Address - is emitted by ProtoBuf.Zero.Generator.
+
+internal ref partial struct PersonView : IProtoView<PersonView>
 {
-    public static int Measure(ref Person value)
-    {
-        int size = 0;
-        if (value.Id != 0) size += Sizes.Tag(1) + Sizes.Varint((ulong)(long)value.Id);
-        if (value.Name != null) size += Sizes.Tag(2) + Sizes.LengthDelimited(Sizes.Utf8(value.Name));
-        if (value.ScoreCount != 0) size += Sizes.Tag(3) + Sizes.LengthDelimited(PackedScoresSize(ref value));
-        if (value.HasAddress) size += Sizes.Tag(4) + Sizes.LengthDelimited(AddressSerializer.Measure(ref value.Address));
-        if (value.Delta != 0) size += Sizes.Tag(5) + Sizes.Varint(Sizes.ZigZag(value.Delta));
-        if (value.Temperature != 0) size += Sizes.Tag(6) + Sizes.Varint((ulong)(long)value.Temperature);
-        if (value.Balance != 0) size += Sizes.Tag(7) + 8;
-        if (value.Flags != 0) size += Sizes.Tag(8) + 4;
-        return size;
-    }
-
-    private static int PackedScoresSize(ref Person value)
-    {
-        int size = 0;
-        for (int i = 0; i < value.ScoreCount; i++) size += Sizes.Varint((ulong)(long)value.Scores[i]);
-        return size;
-    }
-
-    public static void Write(ref ProtoWriter writer, ref Person value)
-    {
-        if (value.Id != 0) { writer.WriteTag(1, WireType.Varint); writer.WriteInt32(value.Id); }
-        if (value.Name != null) { writer.WriteTag(2, WireType.LengthDelimited); writer.WriteString(value.Name); }
-        if (value.ScoreCount != 0)
-        {
-            writer.WriteTag(3, WireType.LengthDelimited);
-            writer.WriteVarint((uint)PackedScoresSize(ref value));
-            for (int i = 0; i < value.ScoreCount; i++) writer.WriteInt32(value.Scores[i]);
-        }
-        if (value.HasAddress)
-        {
-            // Measure-then-write, as protobuf-net does: no back-patching, no scratch buffer.
-            writer.WriteTag(4, WireType.LengthDelimited);
-            writer.WriteVarint((uint)AddressSerializer.Measure(ref value.Address));
-            AddressSerializer.Write(ref writer, ref value.Address);
-        }
-        if (value.Delta != 0) { writer.WriteTag(5, WireType.Varint); writer.WriteSInt64(value.Delta); }
-        if (value.Temperature != 0) { writer.WriteTag(6, WireType.Varint); writer.WriteInt32(value.Temperature); }
-        if (value.Balance != 0) { writer.WriteTag(7, WireType.Fixed64); writer.WriteDouble(value.Balance); }
-        if (value.Flags != 0) { writer.WriteTag(8, WireType.Fixed32); writer.WriteFixed32(value.Flags); }
-    }
-
-    public static bool Read(ref ProtoReader reader, ref PersonView value)
+    public static bool TryMerge(ref ProtoReader reader, ref PersonView value)
     {
         while (reader.TryReadTag(out int field, out WireType wt))
         {
@@ -143,15 +74,15 @@ internal static unsafe class PersonSerializer
             switch (field)
             {
                 case 1 when wt == WireType.Varint: ok = reader.TryReadInt32(out value.Id); break;
-                case 2 when wt == WireType.LengthDelimited: ok = reader.TryReadString(out value.Name); break;
-                case 3 when wt == WireType.LengthDelimited: ok = ReadPackedScores(ref reader, ref value); break;
+                case 2 when wt == WireType.LengthDelimited: ok = reader.TryReadLengthDelimited(out value.Name); break;
+                case 3 when wt == WireType.LengthDelimited: ok = reader.TryReadPackedInt32(value.ScoreStorage, ref value.ScoreCount); break;
                 case 3 when wt == WireType.Varint: // parsers must accept unpacked too
-                    ok = reader.TryReadInt32(out int one) && AddScore(ref value, one);
+                    ok = reader.TryReadInt32(out int one) && value.ScoreCount < value.ScoreStorage.Length;
+                    if (ok) value.ScoreStorage[value.ScoreCount++] = one;
                     break;
                 case 4 when wt == WireType.LengthDelimited:
-                    // Repeated occurrences of a sub-message merge, so read into the existing view.
-                    ok = reader.TryReadSubMessage(out ProtoReader sub) && AddressSerializer.Read(ref sub, ref value.Address);
-                    value.HasAddress = true;
+                    ok = ProtoSerializer.TryMergeMessage(ref reader, ref value.Address);
+                    value.AddressSpecified = true;
                     break;
                 case 5 when wt == WireType.Varint: ok = reader.TryReadSInt64(out value.Delta); break;
                 case 6 when wt == WireType.Varint: ok = reader.TryReadInt32(out value.Temperature); break;
@@ -163,22 +94,22 @@ internal static unsafe class PersonSerializer
         }
         return reader.AtEnd;
     }
+}
 
-    private static bool ReadPackedScores(ref ProtoReader reader, ref PersonView value)
+internal ref partial struct AddressView : IProtoView<AddressView>
+{
+    public static bool TryMerge(ref ProtoReader reader, ref AddressView value)
     {
-        if (!reader.TryReadSubMessage(out ProtoReader packed)) return false;
-        while (!packed.AtEnd)
+        while (reader.TryReadTag(out int field, out WireType wt))
         {
-            if (!packed.TryReadInt32(out int score) || !AddScore(ref value, score)) return false;
+            bool ok = field switch
+            {
+                1 when wt == WireType.LengthDelimited => reader.TryReadLengthDelimited(out value.City),
+                2 when wt == WireType.Varint => reader.TryReadInt32(out value.Zip),
+                _ => reader.TrySkip(field, wt),
+            };
+            if (!ok) return false;
         }
-        return true;
-    }
-
-    // No GC, no growable list: the caller sized the storage, and running out is a failure.
-    private static bool AddScore(ref PersonView value, int score)
-    {
-        if (value.ScoreCount >= value.ScoreCapacity) return false;
-        value.Scores[value.ScoreCount++] = score;
-        return true;
+        return reader.AtEnd;
     }
 }

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The System module for zero builds: everything the C# compiler and ILC need, and nothing
+       that allocates, throws or reflects. Every zero assembly compiles against this. -->
+  <Import Project="../Zero.props" />
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <RootNamespace>System</RootNamespace>
+  </PropertyGroup>
+</Project>
