@@ -1,6 +1,4 @@
-// No higher than any host we mean to run on: the loader refuses a reference to a newer
-// System.Runtime than it has. 9.0 is the honest floor - `allows ref struct` needs a .NET 9 runtime.
-[assembly: System.Reflection.AssemblyVersion("9.0.0.0")]
+// The assembly version is pinned to 9.0 by this folder's version.json (nbgv writes the attribute).
 
 namespace System.Reflection
 {
@@ -8,5 +6,18 @@ namespace System.Reflection
     public sealed class AssemblyVersionAttribute(string version) : Attribute
     {
         public string Version { get; } = version;
+    }
+
+    // ...and these two so that Nerdbank.GitVersioning's generated attributes compile in zero libraries
+    [AttributeUsage(AttributeTargets.Assembly)]
+    public sealed class AssemblyFileVersionAttribute(string version) : Attribute
+    {
+        public string Version { get; } = version;
+    }
+
+    [AttributeUsage(AttributeTargets.Assembly)]
+    public sealed class AssemblyInformationalVersionAttribute(string informationalVersion) : Attribute
+    {
+        public string InformationalVersion { get; } = informationalVersion;
     }
 }

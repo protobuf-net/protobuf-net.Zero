@@ -29,7 +29,15 @@ jobs:
         path: ~/.nuget/packages
         key: ${{ runner.os }}-nuget-${{ hashFiles('src/Directory.Packages.props', 'global.json', '**/*.csproj') }}
         restore-keys: ${{ runner.os }}-nuget-
-    # builds the zero exe, then the round-trip against protobuf-net in both directions
+    # builds the zero exe, the round-trip against protobuf-net in both directions, the normal
+    # host, and the packages - then a consumer built from those packages alone
     - name: Build and cross-check
       shell: pwsh
       run: ./build.ps1
+    # the alpha packages build.ps1 packed (and proved, by building samples/HelloZero from them)
+    - name: Upload packages
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: packages
+        path: artifacts/packages/*.nupkg
+        if-no-files-found: error

@@ -17,6 +17,7 @@
   <Project Path="src/NormalHost/NormalHost.csproj" />
   <Project Path="src/ProtoBuf.Zero/ProtoBuf.Zero.csproj" />
   <Project Path="src/ProtoBuf.Zero.Generator/ProtoBuf.Zero.Generator.csproj" />
+  <Project Path="src/ProtoBuf.Zero.Sdk/ProtoBuf.Zero.Sdk.csproj" />
   <Project Path="src/ZeroCorlib/ZeroCorlib.csproj" />
   <Project Path="src/ZeroMvp/ZeroMvp.csproj" />
 </Solution>

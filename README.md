@@ -17,9 +17,29 @@ This is research, not a product. Nothing here is supported, packaged, or stable.
 | `src/ZeroMvp` | a no-runtime Native AOT exe using all of the above |
 | `src/CrossCheck` | an ordinary .NET console using protobuf-net, to check the two agree on the wire |
 | `src/NormalHost` | an ordinary .NET app using the *same* `ProtoBuf.Zero.dll` binary, plus BCL collections |
+| `src/ProtoBuf.Zero.Sdk` | packs the corlib and the plumbing below as an MSBuild SDK |
 | `src/Zero.props`, `src/ZeroApp.targets` | the build plumbing for zero libraries and zero executables |
+| `samples/HelloZero` | a complete zero app, built by `build.ps1` from the packed packages alone |
 | `notes/findings.md` | what it took, and what a zero world does and does not give you |
 | `build.ps1` | builds everything and runs the round-trip in both directions |
+
+## Packages (0.1-alpha)
+
+Two packages, versioned by Nerdbank.GitVersioning (`0.1.N-alpha`), packed by `build.ps1` into
+`artifacts/packages` and uploaded by CI. Not published anywhere.
+
+- **`ProtoBuf.Zero`** — the library, with the generator inside as an analyzer. No dependencies:
+  it was compiled against a subset of `System.Runtime`, so it works on ordinary .NET 10 as is.
+- **`ProtoBuf.Zero.Sdk`** — an MSBuild SDK for zero apps. A complete one is:
+
+  ```xml
+  <Project Sdk="ProtoBuf.Zero.Sdk/0.1.N-alpha">
+    <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+    <ItemGroup><PackageReference Include="ProtoBuf.Zero" Version="0.1.N-alpha" /></ItemGroup>
+  </Project>
+  ```
+
+  then `dotnet publish -c Release`. Windows x64 only, and it needs the MSVC build tools.
 
 ## Running it
 

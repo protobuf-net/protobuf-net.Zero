@@ -1,0 +1,10 @@
+<Project Sdk="ProtoBuf.Zero.Sdk">
+  <!-- A complete zero app: the SDK (version pinned in global.json's msbuild-sdks) plus the library.
+       build.ps1 builds this from the freshly packed packages, with no project references. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ProtoBuf.Zero" Version="$(ProtoBufZeroVersion)" />
+  </ItemGroup>
+</Project>

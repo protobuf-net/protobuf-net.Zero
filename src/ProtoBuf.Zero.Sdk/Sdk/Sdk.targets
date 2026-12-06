@@ -1,0 +1,11 @@
+<Project>
+  <!-- after the project body (so OutputType is known), but before the .NET SDK's targets, which
+       read the AOT properties ZeroApp.targets sets -->
+  <Import Project="$(MSBuildThisFileDirectory)ZeroApp.targets" Condition="'$(OutputType)' == 'Exe'" />
+
+  <ItemGroup>
+    <Reference Include="System.Runtime" HintPath="$(MSBuildThisFileDirectory)../corlib/System.Runtime.dll" />
+  </ItemGroup>
+
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+</Project>
