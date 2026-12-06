@@ -14,6 +14,11 @@ namespace ProtoBuf.Zero.Generator;
 /// <c>Measure</c> and <c>Write</c>. The read half (views) is not generated yet.
 /// </summary>
 /// <remarks>
+/// A repeated member is anything C# can <c>foreach</c> - matched by the same pattern the compiler
+/// uses, so it binds at compile time with no interface dispatch: a span or a struct collection in a
+/// zero build, a <c>List&lt;T&gt;</c> or array on normal .NET.
+/// </remarks>
+/// <remarks>
 /// Attributes are matched by full name, never by symbol identity, as protobuf-net's generator does:
 /// it keeps the generator independent of which assembly declares them.
 /// </remarks>
@@ -120,15 +125,15 @@ public sealed class ProtoMessageGenerator : IIncrementalGenerator
                     specified = candidate.Name;
             }
 
-            string? error = Classify(memberType, dataFormat, isPacked, out Kind kind);
-            if (error is null && kind == Kind.Message)
+            string? error = Classify(memberType, dataFormat, isPacked, out Kind kind, out ITypeSymbol? messageType);
+            if (error is null && messageType is not null)
             {
-                var nested = (INamedTypeSymbol)memberType;
+                var nested = (INamedTypeSymbol)messageType;
                 var probe = new List<DiagnosticInfo>();
                 CollectMembers(nested, probe, visiting, cancellationToken);
                 if (probe.Count != 0)
                 {
-                    diagnostics.Add(DiagnosticInfo.Create(DroppedByCascade, symbol, symbol.Name, memberType.ToDisplayString(),
+                    diagnostics.Add(DiagnosticInfo.Create(DroppedByCascade, symbol, symbol.Name, messageType.ToDisplayString(),
                         "see the diagnostics reported on it"));
                     continue;
                 }
@@ -140,19 +145,22 @@ public sealed class ProtoMessageGenerator : IIncrementalGenerator
             }
 
             members.Add(new Member(EscapeIdentifier(symbol.Name), tag, kind, specified is null ? null : EscapeIdentifier(specified),
-                memberType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)));
+                memberType.IsReferenceType));
         }
 
         visiting.Remove(type);
         return members;
     }
 
-    private enum Kind { Int32, Int64, SInt64, UInt32, Fixed32, Double, String, PackedInt32, Message }
+    private enum Kind { Int32, Int64, SInt64, UInt32, Fixed32, Double, String, Message, PackedInt32, RepeatedInt32, RepeatedMessage }
 
-    private static string? Classify(ITypeSymbol type, int dataFormat, bool isPacked, out Kind kind)
+    // messageType: the contract a Message or RepeatedMessage member reaches, which must itself
+    // generate (the cascade).
+    private static string? Classify(ITypeSymbol type, int dataFormat, bool isPacked, out Kind kind, out ITypeSymbol? messageType)
     {
         const int Default = 0, ZigZag = 1, TwosComplement = 2, FixedSize = 3;
         kind = default;
+        messageType = null;
         bool plain = dataFormat is Default or TwosComplement;
         switch (type.SpecialType)
         {
@@ -165,23 +173,61 @@ public sealed class ProtoMessageGenerator : IIncrementalGenerator
             case SpecialType.System_String when dataFormat == Default: kind = Kind.String; return null;
         }
 
-        if (type is INamedTypeSymbol { IsGenericType: true } named
-            && named.ConstructedFrom.ToDisplayString() == "System.ReadOnlySpan<T>"
-            && named.TypeArguments[0].SpecialType == SpecialType.System_Int32)
-        {
-            if (!isPacked) return "only packed repeated int32 is supported yet";
-            kind = Kind.PackedInt32;
-            return null;
-        }
-
-        if (type.TypeKind == TypeKind.Struct && FindAttribute(type, ContractAttribute) is not null)
+        if (IsContract(type))
         {
             if (dataFormat != Default) return "a sub-message supports only the default DataFormat";
             kind = Kind.Message;
+            messageType = type;
             return null;
         }
 
+        if (ForEachElement(type) is ITypeSymbol element)
+        {
+            if (element.SpecialType == SpecialType.System_Int32 && plain)
+            {
+                kind = isPacked ? Kind.PackedInt32 : Kind.RepeatedInt32;
+                return null;
+            }
+            if (IsContract(element))
+            {
+                if (dataFormat != Default) return "a repeated sub-message supports only the default DataFormat";
+                kind = Kind.RepeatedMessage;
+                messageType = element;
+                return null;
+            }
+            return "only int32 and [ProtoContract] structs are supported as repeated elements yet";
+        }
+
         return dataFormat == Default ? "this type is not supported yet" : "this DataFormat is not supported for this type yet";
+    }
+
+    private static bool IsContract(ITypeSymbol type)
+        => type.TypeKind == TypeKind.Struct && FindAttribute(type, ContractAttribute) is not null;
+
+    // The element type `foreach` would produce, by the compiler's pattern: an accessible instance
+    // GetEnumerator() whose result has MoveNext() and Current. Strings are scalars, not collections.
+    private static ITypeSymbol? ForEachElement(ITypeSymbol type)
+    {
+        if (type.SpecialType == SpecialType.System_String) return null;
+        if (type is IArrayTypeSymbol { Rank: 1 } array) return array.ElementType;
+        foreach (ISymbol candidate in AllMembers(type, "GetEnumerator"))
+        {
+            if (candidate is not IMethodSymbol { IsStatic: false, Parameters.Length: 0, DeclaredAccessibility: Accessibility.Public } method)
+                continue;
+            ITypeSymbol enumerator = method.ReturnType;
+            bool hasMoveNext = AllMembers(enumerator, "MoveNext").Any(static m => m is IMethodSymbol { Parameters.Length: 0 });
+            foreach (ISymbol current in AllMembers(enumerator, "Current"))
+                if (hasMoveNext && current is IPropertySymbol property) return property.Type;
+        }
+        return null;
+    }
+
+    private static IEnumerable<ISymbol> AllMembers(ITypeSymbol type, string name)
+    {
+        for (ITypeSymbol? t = type; t is not null; t = t.BaseType)
+            foreach (ISymbol member in t.GetMembers(name)) yield return member;
+        foreach (INamedTypeSymbol i in type.AllInterfaces)
+            foreach (ISymbol member in i.GetMembers(name)) yield return member;
     }
 
     private static string Emit(INamedTypeSymbol type, List<Member> members)
@@ -217,8 +263,10 @@ public sealed class ProtoMessageGenerator : IIncrementalGenerator
                 Kind.Fixed32 => $"size += {tagSize} + 4;",
                 Kind.Double => $"size += {tagSize} + 8;",
                 Kind.String => $"size += {tagSize} + {Z}Sizes.String({v});",
-                Kind.PackedInt32 => $"size += {tagSize} + {Z}Sizes.LengthDelimited({Z}Sizes.PackedInt32({v}));",
                 Kind.Message => $"size += {Z}ProtoSerializer.MeasureMessage({m.Tag}, in {v});",
+                Kind.PackedInt32 => $"{{ int n = 0; foreach (var x in {v}) n += {Z}Sizes.Int32(x); if (n != 0) size += {tagSize} + {Z}Sizes.LengthDelimited(n); }}",
+                Kind.RepeatedInt32 => $"foreach (var x in {v}) size += {tagSize} + {Z}Sizes.Int32(x);",
+                Kind.RepeatedMessage => $"foreach (var x in {v}) size += {Z}ProtoSerializer.MeasureMessage({m.Tag}, in x);",
                 _ => throw new InvalidOperationException(),
             };
             sb.Append("        ").Append(Guard(m)).Append(body).AppendLine();
@@ -243,8 +291,12 @@ public sealed class ProtoMessageGenerator : IIncrementalGenerator
                 Kind.Fixed32 => tag("Fixed32") + $"writer.WriteFixed32({v});",
                 Kind.Double => tag("Fixed64") + $"writer.WriteDouble({v});",
                 Kind.String => tag("LengthDelimited") + $"writer.WriteString({v});",
-                Kind.PackedInt32 => $"writer.WritePackedInt32({m.Tag}, {v});",
                 Kind.Message => $"{Z}ProtoSerializer.WriteMessage(ref writer, {m.Tag}, in {v});",
+                // measure-then-write, as for a sub-message: the packed length precedes the values
+                Kind.PackedInt32 => $"int n = 0; foreach (var x in {v}) n += {Z}Sizes.Int32(x); "
+                    + $"if (n != 0) {{ {tag("LengthDelimited")}writer.WriteVarint((uint)n); foreach (var x in {v}) writer.WriteInt32(x); }}",
+                Kind.RepeatedInt32 => $"foreach (var x in {v}) {{ {tag("Varint")}writer.WriteInt32(x); }}",
+                Kind.RepeatedMessage => $"foreach (var x in {v}) {Z}ProtoSerializer.WriteMessage(ref writer, {m.Tag}, in x);",
                 _ => throw new InvalidOperationException(),
             };
             sb.Append("        ").Append(Guard(m)).Append("{ ").Append(body).AppendLine(" }");
@@ -256,14 +308,15 @@ public sealed class ProtoMessageGenerator : IIncrementalGenerator
 
     // When a member is written. {Name}Specified replaces the default-value test, as in protobuf-net;
     // otherwise defaults are skipped, and a sub-message (a struct, never null) is always written.
+    // A repeated member writes nothing when empty anyway; a null collection counts as empty.
     private static string Guard(Member m)
     {
         if (m.Specified is not null) return $"if (value.{m.Specified}) ";
         return m.Kind switch
         {
             Kind.String => $"if (value.{m.Name} is not null) ",
-            Kind.PackedInt32 => $"if (!value.{m.Name}.IsEmpty) ",
             Kind.Message => "",
+            Kind.PackedInt32 or Kind.RepeatedInt32 or Kind.RepeatedMessage => m.IsReference ? $"if (value.{m.Name} is not null) " : "",
             _ => $"if (value.{m.Name} != 0) ",
         };
     }
@@ -279,7 +332,7 @@ public sealed class ProtoMessageGenerator : IIncrementalGenerator
     private static string EscapeIdentifier(string name)
         => SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None ? "@" + name : name;
 
-    private sealed record Member(string Name, int Tag, Kind Kind, string? Specified, string TypeName);
+    private sealed record Member(string Name, int Tag, Kind Kind, string? Specified, bool IsReference);
 
     private sealed record Result(string HintName, string? Source, DiagnosticInfo[] Diagnostics)
     {

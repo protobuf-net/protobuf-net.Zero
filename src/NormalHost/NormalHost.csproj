@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- An ordinary .NET app - full BCL, GC, JIT - consuming the *same* ProtoBuf.Zero.dll binary the
+       zero exe uses, with the same generator and the same contract source. ProtoBuf.Zero was
+       compiled against our System.Runtime; here the real one answers for it. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- the binary, not the project: a ProjectReference would flow our System.Runtime in too -->
+    <ProjectReference Include="../ProtoBuf.Zero/ProtoBuf.Zero.csproj" ReferenceOutputAssembly="false" />
+    <Reference Include="ProtoBuf.Zero" HintPath="../ProtoBuf.Zero/bin/$(Configuration)/net10.0/ProtoBuf.Zero.dll" />
+    <ProjectReference Include="../ProtoBuf.Zero.Generator/ProtoBuf.Zero.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <!-- the very same annotated contracts (and hand-written views) the zero exe compiles -->
+    <Compile Include="../ZeroMvp/Person.cs" Link="Person.cs" />
+    <!-- the reference implementation, for the BCL-collection contracts only this host can declare -->
+    <PackageReference Include="protobuf-net" />
+  </ItemGroup>
+</Project>

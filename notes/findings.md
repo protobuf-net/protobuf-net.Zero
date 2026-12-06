@@ -4,34 +4,64 @@
 
 A contract-first, annotation-driven protobuf library works with no runtime at all:
 
-- `ZeroCorlib` is the System module, as an ordinary class library;
+- `ZeroCorlib` is the System module, as an ordinary class library — built as **`System.Runtime`**,
+  with the real assembly identity, so libraries compiled against it run on ordinary .NET too;
 - `ProtoBuf.Zero` is an ordinary class library compiled against it: `[ProtoContract]` /
   `[ProtoMember]`, a `Span<byte>` writer and reader, and serializer interfaces with
   `static abstract` members;
 - `ProtoBuf.Zero.Generator` is an ordinary Roslyn source generator that reads the attributes and
   emits the write half;
-- `ZeroMvp` consumes all three: **29 KB** native exe, imports only seven `kernel32` functions,
-  **byte-identical** to protobuf-net for the same values (76 bytes), decodes protobuf-net's output
+- `ZeroMvp` consumes all three: **31 KB** native exe, imports only seven `kernel32` functions,
+  **byte-identical** to protobuf-net for the same values (99 bytes), decodes protobuf-net's output
   while skipping unknown fields (a string and a group), and rejects truncated input and undersized
-  output buffers.
+  output buffers;
+- `NormalHost` is an ordinary .NET 10 app consuming the **same `ProtoBuf.Zero.dll` binary** and the
+  same contract source, and agrees with both; it also covers `List<T>` members against protobuf-net.
 
 The schema (`Person`/`Address`) covers every wire type: negative `int32` (10-byte varint),
-`sint64` zigzag, packed repeated, nested message, `double`, `fixed32`, UTF-8 with 2- and 4-byte
-sequences.
+`sint64` zigzag, packed repeated, nested message, repeated message, `double`, `fixed32`, UTF-8
+with 2- and 4-byte sequences.
 
 ## Libraries
 
 **A zero world has libraries in exactly the normal sense.** Any number of assemblies compile
 against `ZeroCorlib` with `NoStdLib` (`src/Zero.props`), reference each other with ordinary
 `ProjectReference`s, and ILC compiles the whole program into one image. Only the executable needs
-the AOT plumbing (`src/ZeroApp.targets`). What makes an assembly "zero" is solely which corlib it
-compiles against — so the libraries are not portable to normal .NET, and normal libraries are not
-usable here, but within the world it is unremarkable.
+the AOT plumbing (`src/ZeroApp.targets`).
+
+## The shared surface is `System.Runtime`
+
+The obvious worry is that zero libraries need a shared micro-BCL to agree on, or each one is welded
+to one corlib. .NET already solved that problem: libraries reference **`System.Runtime`**, which is a
+*contract* — on .NET it forwards to CoreLib. So the corlib here *is* an assembly named
+`System.Runtime`, with the real identity (public key token `b03f5f7f11d50a3a`, via public signing
+with Microsoft's public key, exactly as dotnet/runtime builds; version 9.0, the floor for
+`allows ref struct`), whose surface is a strict subset of the real one with identical signatures.
+
+The consequence was tested rather than argued: **`ProtoBuf.Zero.dll` is one binary that runs in both
+worlds.** The zero exe compiles it with no runtime; `NormalHost` references the same file from an
+ordinary .NET 10 app, where the real `System.Runtime` answers every reference, and the bytes agree.
+Its metadata names one assembly, `System.Runtime`, and fourteen types in it: the spans, `Unsafe`,
+`Object`/`ValueType`/`Enum`/`Attribute`, and compiler attributes.
+
+So "the shared micro-BCL" needs no new agreement: it is *whatever subset of `System.Runtime` a
+library uses*. Any zero corlib exposing that subset under that identity can host it — bflat's
+zerolib could, if it adopted the name. Rules for a library that wants to stay portable:
+
+- reference only types the real `System.Runtime` exposes, with matching signatures (the corlib's
+  ILC-only types — `RuntimeExport`, `ThrowHelpers`, `TypeCast` — are internal or in `Internal.*`);
+- allocate nothing and throw nothing — the zero host has neither, and a library that does will
+  link-fail there (`RhpNewFast`), not misbehave at run time.
+
+The build cost of naming it `System.Runtime`: zero projects drop the framework reference entirely
+(`DisableImplicitFrameworkReferences`), since the real one would collide; NuGet must not prune our
+project reference as a framework assembly (`RestoreEnablePackagePruning=false`); and the exe says
+where the AOT compiler package is, which the SDK otherwise learns from the framework reference.
 
 Two things were needed once the corlib stopped being the app itself:
 
-- `ZeroRemoveFrameworkReferences` drops only the *framework* reference assemblies (by
-  `FrameworkReferenceName`), keeping project references; zerosharp's version dropped everything.
+- the framework's assemblies must not reach ILC at all; `ZeroFrameworkAssemblies` makes our
+  System module the whole "framework".
 - ILC roots `[RuntimeExport]`s only in *input* modules. The SDK lists
   `System.Private.CoreLib,HIDDEN` as an `UnmanagedEntryPointsAssembly` for exactly this reason;
   `ZeroIlcInputs` swaps that for ZeroCorlib, or the transition stubs (`RhpPInvoke` and friends)
@@ -74,6 +104,37 @@ expressible through a generic API at all.
 What does **not** work: anything needing run-time type information. Casts and `is`/`as` on
 reference types (`TypeCast` is fail-fast stubs), virtual dispatch through an interface on a class,
 and reflection. In practice that is fine: with no allocator, contracts are structs anyway.
+
+## Collections
+
+**Not everything has to be pointers and lengths.** Two halves, solved differently:
+
+**Writing: anything `foreach` can walk.** The generator matches the compiler's own enumerable
+pattern (`GetEnumerator()` → `MoveNext()`/`Current`), so a repeated member binds at compile time
+with no interface: a `ReadOnlySpan<T>` or a struct collection in a zero build, `List<T>` or an array
+on ordinary .NET — the same generator, no special cases. Packed scalars are measure-then-write, as
+for sub-messages. `List<T>` was checked byte-for-byte against protobuf-net.
+
+Building a span of *non-constant* structs in a zero build (`person.History = [new Address {…}, …]`)
+lands on the stack, through a compiler-synthesized inline array — but only if the corlib defines
+`InlineArrayAttribute` (plus `MemoryMarshal.Create*Span`, `Unsafe.Add(ref T, int)` and,
+oddly, `System.Exception`). Without it the compiler silently falls back to `new T[]`, which surfaces
+as an unresolved `RhpNewArrayFast` at **link** time. A ref-struct element (one holding spans) cannot
+be a span element at all, so repeated messages are plain structs.
+
+**Reading: a repeated field is a view, not a copy.** `RepeatedInt32` and `RepeatedMessages<T>`
+hold the enclosing message's body and the field number; `foreach` decodes the occurrences in place,
+and each message element is itself a view. That handles what makes repeated fields awkward —
+occurrences scattered through the message, interleaved with other fields, scalars packed or not —
+and needs **no storage at all**: the caller-supplied `Span<int>` the views used to need is gone.
+`TryMerge` validates every occurrence once, so enumerating later cannot fail.
+
+The costs, both deliberate:
+
+- each enumeration re-scans the message body (fine for the usual read-once pattern);
+- a view describes *one payload*, so protobuf's "merge a second payload in" cannot extend it — that
+  is **refused** (`TryMerge` returns false) rather than silently dropping the first payload's
+  elements. Merging is rare; a materialising reader with caller storage remains possible for it.
 
 ## Toolchain: bflat vs zerosharp
 
@@ -150,10 +211,8 @@ run-time casts on reference types, and reflection.
 ## Open questions
 
 - **The read half of the generator** — views. The shape is settled (ref struct, borrowed spans,
-  caller storage for repeated); generating it is the next step.
-- **Repeated fields on read** need caller storage today. Packed fields could instead be exposed
-  lazily as a view over the packed bytes, with an enumerator — zero-copy, no storage — but
-  unpacked occurrences are scattered through the message and still need somewhere to go.
+  lazy repeated views); generating it is the next step.
+- Other repeated element types (strings, the other scalars) — mechanical, on the same two shapes.
 - Linux (`libc` via `DirectPInvoke`, `main` export) — untested.
 - bflat itself — untested; worth a size comparison, and a count of which workarounds vanish.
 - An allocator (arena per message?) for decoded graphs larger than a view can express.

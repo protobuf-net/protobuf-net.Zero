@@ -7,7 +7,7 @@
     <OutputType>Exe</OutputType>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <PublishAot>true</PublishAot>
-    <IlcSystemModule>ZeroCorlib</IlcSystemModule>
+    <IlcSystemModule>System.Runtime</IlcSystemModule>
     <EntryPointSymbol>__managed__Main</EntryPointSymbol>
     <!-- without a runtime to rehydrate it, dehydrated static data leaves string literals empty -->
     <IlcDehydrate>false</IlcDehydrate>
@@ -19,6 +19,42 @@
   <ItemGroup>
     <DirectPInvoke Include="kernel32" />
   </ItemGroup>
+
+  <!-- With no framework reference (see Zero.props) the SDK still downloads the AOT compiler's
+       host package (a PackageDownload it adds for PublishAot) but never resolves it into the item
+       the ILC targets need. So find that download - whatever version this SDK chose - and say
+       where it landed. -->
+  <PropertyGroup>
+    <ZeroIlcPackage>runtime.$(NETCoreSdkPortableRuntimeIdentifier).Microsoft.DotNet.ILCompiler</ZeroIlcPackage>
+  </PropertyGroup>
+  <Target Name="ZeroResolveILCompilerPack" BeforeTargets="ImportRuntimeIlcPackageTarget" DependsOnTargets="ProcessFrameworkReferences">
+    <ItemGroup>
+      <_ZeroIlcDownload Include="@(PackageDownload)" Condition="'%(Identity)' == '$(ZeroIlcPackage)'" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_ZeroIlcVersion>@(_ZeroIlcDownload->'%(Version)')</_ZeroIlcVersion>
+      <_ZeroIlcVersion>$(_ZeroIlcVersion.Trim('[]'))</_ZeroIlcVersion>
+    </PropertyGroup>
+    <Error Condition="'$(_ZeroIlcVersion)' == ''" Text="The SDK did not request $(ZeroIlcPackage); cannot locate the AOT compiler." />
+    <ItemGroup>
+      <ResolvedILCompilerPack Include="$(ZeroIlcPackage)" PackageDirectory="$([MSBuild]::EnsureTrailingSlash($(NuGetPackageRoot)))$(ZeroIlcPackage.ToLowerInvariant())/$(_ZeroIlcVersion)" />
+    </ItemGroup>
+    <Message Importance="high" Text="zero: ILCompiler $(_ZeroIlcVersion)" />
+  </Target>
+
+  <!-- "The framework" and "the runtime's private System assemblies" are both, here, our System
+       module; the SDK's own would otherwise be compiled in (or collide by name). -->
+  <Target Name="ZeroFrameworkAssemblies" AfterTargets="SetupProperties" BeforeTargets="_ComputeAssembliesToCompileToNative;ComputeIlcCompileInputs">
+    <ItemGroup>
+      <_ZeroSystemModule Include="@(ReferencePath)" Condition="'%(Filename)' == '$(IlcSystemModule)'" />
+      <PrivateSdkAssemblies Remove="@(PrivateSdkAssemblies)" />
+      <PrivateSdkAssemblies Include="@(_ZeroSystemModule)" />
+      <FrameworkAssemblies Remove="@(FrameworkAssemblies)" />
+      <FrameworkAssemblies Include="@(_ZeroSystemModule)" />
+      <DefaultFrameworkAssemblies Remove="@(DefaultFrameworkAssemblies)" />
+      <DefaultFrameworkAssemblies Include="@(_ZeroSystemModule)" />
+    </ItemGroup>
+  </Target>
 
   <!-- The SDK links the full NativeAOT runtime (GC, bootstrapper, CRT); we have none of it. -->
   <Target Name="ZeroLinkInputs" AfterTargets="SetupOSSpecificProps">

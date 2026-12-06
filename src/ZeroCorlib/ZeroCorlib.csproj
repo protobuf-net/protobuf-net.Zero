@@ -5,5 +5,16 @@
   <PropertyGroup>
     <OutputType>Library</OutputType>
     <RootNamespace>System</RootNamespace>
+    <!-- The shared surface: libraries reference "System.Runtime", exactly as normal .NET libraries
+         do. Here it *is* the System module; on .NET it forwards to CoreLib. So a library compiled
+         against this subset binds to any corlib exposing it - including the real one. -->
+    <AssemblyName>System.Runtime</AssemblyName>
+    <!-- ...and the same identity, or nothing unifies with it: Microsoft's public key (public-signed,
+         as dotnet/runtime itself builds - no private key involved), and a version no higher than
+         the host's (see AssemblyInfo.cs). -->
+    <SignAssembly>true</SignAssembly>
+    <PublicSign>true</PublicSign>
+    <DelaySign>false</DelaySign>
+    <AssemblyOriginatorKeyFile>System.Runtime.publickey</AssemblyOriginatorKeyFile>
   </PropertyGroup>
 </Project>
