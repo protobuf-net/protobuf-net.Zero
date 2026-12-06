@@ -78,6 +78,7 @@ namespace System.Runtime.CompilerServices
         [Intrinsic] public static extern ref T AsRef<T>(scoped ref readonly T source) where T : allows ref struct;
         [Intrinsic] public static extern void* AsPointer<T>(ref readonly T value) where T : allows ref struct;
         [Intrinsic] public static extern ref T Add<T>(ref T source, nint elementOffset) where T : allows ref struct;
+        [Intrinsic] public static extern ref T Add<T>(ref T source, int elementOffset) where T : allows ref struct;
         [Intrinsic] public static extern ref T NullRef<T>() where T : allows ref struct;
         [Intrinsic] public static extern bool IsNullRef<T>(ref readonly T source) where T : allows ref struct;
         [Intrinsic] public static extern int SizeOf<T>() where T : allows ref struct;
@@ -85,6 +86,29 @@ namespace System.Runtime.CompilerServices
         [Intrinsic] public static extern bool AreSame<T>(ref readonly T left, ref readonly T right) where T : allows ref struct;
         [Intrinsic] public static extern bool IsAddressLessThan<T>(ref readonly T left, ref readonly T right) where T : allows ref struct;
         [Intrinsic] public static extern ref TTo As<TFrom, TTo>(ref TFrom source) where TFrom : allows ref struct where TTo : allows ref struct;
+    }
+}
+
+namespace System.Runtime.CompilerServices
+{
+    // Without this, a collection expression targeting a span of non-constant elements falls back
+    // to `new T[]` - which, with no allocator, is an unresolved RhpNewArrayFast at link time.
+    // With it, the compiler synthesizes a fixed-size buffer on the stack instead.
+    [AttributeUsage(AttributeTargets.Struct, AllowMultiple = false)]
+    public sealed class InlineArrayAttribute(int length) : Attribute
+    {
+        public int Length { get; } = length;
+    }
+}
+
+namespace System.Runtime.InteropServices
+{
+    // ...and these are what the compiler lowers that buffer to a span with.
+    public static class MemoryMarshal
+    {
+        public static Span<T> CreateSpan<T>(ref T reference, int length) => new Span<T>(ref reference, length);
+        public static ReadOnlySpan<T> CreateReadOnlySpan<T>(ref readonly T reference, int length)
+            => new ReadOnlySpan<T>(ref System.Runtime.CompilerServices.Unsafe.AsRef(in reference), length);
     }
 }
 

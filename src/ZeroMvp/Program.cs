@@ -8,7 +8,8 @@ internal static class Program
 {
     private static int Main()
     {
-        Person person = default;
+        // `scoped`: History below points at stack storage, so person must not outlive this method
+        scoped Person person = default;
         person.Id = 42;
         person.Name = "Zoë 🦀"; // two-byte and four-byte UTF-8
         person.Scores = [1, 150, -2];          // constant data: no array, no allocation
@@ -19,6 +20,7 @@ internal static class Program
         person.Temperature = -5;               // negative int32: a 10-byte varint
         person.Balance = 3.25;
         person.Flags = 0xDEADBEEF;
+        person.History = [new Address { City = "Oxford", Zip = 1 }, new Address { City = "Leeds", Zip = 2 }]; // on the stack
 
         int size = ProtoSerializer.Measure(in person);
         Span<byte> buffer = Native.Alloc<byte>(size);
@@ -34,7 +36,7 @@ internal static class Program
         int readLen = Native.ReadAllBytes("person.bin", readBack);
         if (readLen != size) return Fail("person.bin: unexpected length");
 
-        PersonView view = NewView();
+        PersonView view = default;
         if (!ProtoSerializer.TryDeserialize(readBack.Slice(0, readLen), ref view)) return Fail("deserialize person.bin failed");
         Out.Line("person.bin decoded:");
         Print(in view);
@@ -44,7 +46,7 @@ internal static class Program
         int goldenLen = Native.ReadAllBytes("golden.bin", readBack);
         if (goldenLen >= 0)
         {
-            PersonView golden = NewView();
+            PersonView golden = default;
             if (!ProtoSerializer.TryDeserialize(readBack.Slice(0, goldenLen), ref golden)) return Fail("deserialize golden.bin failed");
             Out.Str("golden.bin ("); Out.Int(goldenLen); Out.Line(" bytes, from protobuf-net) decoded:");
             Print(in golden);
@@ -57,7 +59,7 @@ internal static class Program
         }
 
         // Deliberately truncated input must fail cleanly rather than read past the end.
-        PersonView bad = NewView();
+        PersonView bad = default;
         if (ProtoSerializer.TryDeserialize(buffer.Slice(0, size - 3), ref bad)) return Fail("truncated payload was accepted");
         Out.Line("truncated payload rejected: OK");
 
@@ -68,22 +70,23 @@ internal static class Program
         return 0;
     }
 
-    private static PersonView NewView()
-    {
-        PersonView view = default;
-        view.ScoreStorage = Native.Alloc<int>(16);
-        return view;
-    }
-
     private static bool Matches(in Person expected, in PersonView actual)
     {
         if (actual.Id != expected.Id || actual.AddressSpecified != expected.AddressSpecified
             || actual.Address.Zip != expected.Address.Zip || actual.Delta != expected.Delta
             || actual.Temperature != expected.Temperature || actual.Balance != expected.Balance
-            || actual.Flags != expected.Flags || actual.Scores.Length != expected.Scores.Length)
+            || actual.Flags != expected.Flags || actual.Scores.Count != expected.Scores.Length
+            || actual.History.Count != expected.History.Length)
             return false;
-        for (int i = 0; i < expected.Scores.Length; i++)
-            if (actual.Scores[i] != expected.Scores[i]) return false;
+        int i = 0;
+        foreach (int score in actual.Scores)
+            if (score != expected.Scores[i++]) return false;
+        i = 0;
+        foreach (AddressView address in actual.History)
+        {
+            ref readonly Address e = ref expected.History[i++];
+            if (address.Zip != e.Zip || !SameText(e.City, address.City)) return false;
+        }
         return SameText(expected.Name, actual.Name) && SameText(expected.Address.City, actual.Address.City);
     }
 
@@ -107,6 +110,10 @@ internal static class Program
             Out.Str("  address     = { city = "); Out.Bytes(v.Address.City);
             Out.Str(", zip = "); Out.Int(v.Address.Zip); Out.Line(" }");
         }
+        Out.Str("  history     = [");
+        first = true;
+        foreach (AddressView a in v.History) { if (!first) Out.Str(", "); first = false; Out.Bytes(a.City); Out.Str(" "); Out.Int(a.Zip); }
+        Out.Line("]");
         Out.Str("  delta       = "); Out.Int(v.Delta); Out.NewLine();
         Out.Str("  temperature = "); Out.Int(v.Temperature); Out.NewLine();
         double balance = v.Balance;

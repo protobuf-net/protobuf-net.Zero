@@ -18,13 +18,9 @@
     <!-- nbgv still computes the version; its attributes name System.Reflection types we lack -->
     <GenerateAssemblyVersionInfo>false</GenerateAssemblyVersionInfo>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- No Microsoft.NETCore.App at all: its System.Runtime would collide with ours. -->
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+    <!-- ...and NuGet must not "prune" our System.Runtime project reference as a framework assembly -->
+    <RestoreEnablePackagePruning>false</RestoreEnablePackagePruning>
   </PropertyGroup>
-
-  <!-- Not .NET: drop the framework's reference assemblies, keep project references. -->
-  <Target Name="ZeroRemoveFrameworkReferences" BeforeTargets="BeforeCompile" AfterTargets="FindReferenceAssembliesForReferences">
-    <ItemGroup>
-      <ReferencePathWithRefAssemblies Remove="@(ReferencePathWithRefAssemblies)" Condition="'%(ReferencePathWithRefAssemblies.FrameworkReferenceName)' != ''" />
-      <ReferencePath Remove="@(ReferencePath)" Condition="'%(ReferencePath.FrameworkReferenceName)' != ''" />
-    </ItemGroup>
-  </Target>
 </Project>

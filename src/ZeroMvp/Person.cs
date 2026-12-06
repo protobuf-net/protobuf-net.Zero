@@ -13,10 +13,15 @@ using ProtoBuf.Zero;
 //     int32 temperature = 6;
 //     double balance = 7;
 //     fixed32 flags = 8;
+//     repeated Address history = 9;
 //   }
 //
 // Each message has two shapes: an *owned* one to write from, and a *view* to read into, which
 // borrows from the payload. The annotated declarations are what a consumer would write.
+//
+// Repeated members are anything `foreach` can walk: spans here, so this file compiles for the zero
+// exe and for an ordinary .NET app alike. On the read side they are lazy views over the payload,
+// so a view needs no storage at all.
 
 [ProtoContract]
 internal ref partial struct Person
@@ -30,6 +35,7 @@ internal ref partial struct Person
     [ProtoMember(6)] public int Temperature;
     [ProtoMember(7)] public double Balance;
     [ProtoMember(8, DataFormat = DataFormat.FixedSize)] public uint Flags;
+    [ProtoMember(9)] public ReadOnlySpan<Address> History;
 }
 
 [ProtoContract]
@@ -43,16 +49,14 @@ internal ref partial struct PersonView
 {
     public int Id;
     public ReadOnlySpan<byte> Name;     // UTF-8, borrowed from the payload
-    public Span<int> ScoreStorage;      // caller-supplied
-    public int ScoreCount;
+    public RepeatedInt32 Scores;        // lazy: decoded by foreach, packed or not
     public AddressView Address;
     public bool AddressSpecified;
     public long Delta;
     public int Temperature;
     public double Balance;
     public uint Flags;
-
-    public readonly ReadOnlySpan<int> Scores => ScoreStorage.Slice(0, ScoreCount);
+    public RepeatedMessages<AddressView> History;
 }
 
 internal ref partial struct AddressView
@@ -68,6 +72,7 @@ internal ref partial struct PersonView : IProtoView<PersonView>
 {
     public static bool TryMerge(ref ProtoReader reader, ref PersonView value)
     {
+        ReadOnlySpan<byte> body = reader.Remaining; // what the repeated views read from
         while (reader.TryReadTag(out int field, out WireType wt))
         {
             bool ok;
@@ -75,11 +80,8 @@ internal ref partial struct PersonView : IProtoView<PersonView>
             {
                 case 1 when wt == WireType.Varint: ok = reader.TryReadInt32(out value.Id); break;
                 case 2 when wt == WireType.LengthDelimited: ok = reader.TryReadLengthDelimited(out value.Name); break;
-                case 3 when wt == WireType.LengthDelimited: ok = reader.TryReadPackedInt32(value.ScoreStorage, ref value.ScoreCount); break;
-                case 3 when wt == WireType.Varint: // parsers must accept unpacked too
-                    ok = reader.TryReadInt32(out int one) && value.ScoreCount < value.ScoreStorage.Length;
-                    if (ok) value.ScoreStorage[value.ScoreCount++] = one;
-                    break;
+                case 3: ok = RepeatedInt32.TryAccumulate(ref reader, wt, body, 3, ref value.Scores); break; // packed or not
+                case 9: ok = RepeatedMessages<AddressView>.TryAccumulate(ref reader, wt, body, 9, ref value.History); break;
                 case 4 when wt == WireType.LengthDelimited:
                     ok = ProtoSerializer.TryMergeMessage(ref reader, ref value.Address);
                     value.AddressSpecified = true;

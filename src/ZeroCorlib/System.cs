@@ -65,6 +65,10 @@ namespace System
 
     public class Attribute { }
 
+    // Never thrown - there is no unwinder. It exists because the compiler insists the type be
+    // defined before it will synthesize the inline-array buffer behind a span collection expression.
+    public class Exception { }
+
     [Flags]
     public enum AttributeTargets
     {

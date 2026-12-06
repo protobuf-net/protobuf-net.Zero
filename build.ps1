@@ -4,6 +4,7 @@
 #   2. CrossCheck (real protobuf-net) decodes person.bin, checks its own bytes are identical,
 #      and writes golden.bin carrying fields ZeroMvp does not know about
 #   3. ZeroMvp runs again and must decode golden.bin, skipping those fields
+#   4. NormalHost - an ordinary .NET app using the *same* ProtoBuf.Zero.dll - must agree with both
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 
@@ -30,6 +31,9 @@ try {
 
     & $exe
     if ($LASTEXITCODE) { throw "ZeroMvp failed against golden.bin (exit $LASTEXITCODE)" }
+
+    dotnet run --project "$root/src/NormalHost" -c Release -- $run
+    if ($LASTEXITCODE) { throw "NormalHost failed (exit $LASTEXITCODE)" }
 
     "ZeroMvp.exe: {0:N0} bytes" -f (Get-Item $exe).Length
 }

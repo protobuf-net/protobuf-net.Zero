@@ -8,7 +8,7 @@ var zeroBytes = File.ReadAllBytes(Path.Combine(dir, "person.bin"));
 var decoded = Serializer.Deserialize<Person>(zeroBytes.AsSpan());
 Console.WriteLine($"protobuf-net read person.bin: id={decoded.Id} name={decoded.Name} scores=[{string.Join(", ", decoded.Scores)}] " +
     $"city={decoded.Address?.City} zip={decoded.Address?.Zip} delta={decoded.Delta} temperature={decoded.Temperature} " +
-    $"balance={decoded.Balance} flags=0x{decoded.Flags:X8}");
+    $"balance={decoded.Balance} flags=0x{decoded.Flags:X8} history=[{string.Join(", ", decoded.History.Select(a => $"{a.City} {a.Zip}"))}]");
 
 var expected = Expected();
 var ms = new MemoryStream();
@@ -27,6 +27,7 @@ var v2 = new PersonV2
 {
     Id = expected.Id, Name = expected.Name, Scores = expected.Scores, Address = expected.Address,
     Delta = expected.Delta, Temperature = expected.Temperature, Balance = expected.Balance, Flags = expected.Flags,
+    History = expected.History,
     Unknown = "not in the zero schema",
     Grouped = new Address { City = "inside a group", Zip = 1 },
 };
@@ -41,6 +42,7 @@ static Person Expected() => new()
     Id = 42, Name = "Zoë 🦀", Scores = [1, 150, -2],
     Address = new Address { City = "Cambridge", Zip = 2139 },
     Delta = -1234567890123, Temperature = -5, Balance = 3.25, Flags = 0xDEADBEEF,
+    History = [new Address { City = "Oxford", Zip = 1 }, new Address { City = "Leeds", Zip = 2 }],
 };
 
 [ProtoContract]
@@ -61,6 +63,7 @@ public class Person
     [ProtoMember(6)] public int Temperature { get; set; }
     [ProtoMember(7)] public double Balance { get; set; }
     [ProtoMember(8, DataFormat = DataFormat.FixedSize)] public uint Flags { get; set; }
+    [ProtoMember(9)] public List<Address> History { get; set; } = [];
 }
 
 // Standalone, not derived: without [ProtoInclude] a derived contract ignores inherited members.
@@ -75,6 +78,7 @@ public class PersonV2
     [ProtoMember(6)] public int Temperature { get; set; }
     [ProtoMember(7)] public double Balance { get; set; }
     [ProtoMember(8, DataFormat = DataFormat.FixedSize)] public uint Flags { get; set; }
+    [ProtoMember(9)] public List<Address> History { get; set; } = [];
     [ProtoMember(99)] public string? Unknown { get; set; }
     [ProtoMember(100, DataFormat = DataFormat.Group)] public Address? Grouped { get; set; }
 }

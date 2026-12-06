@@ -15,6 +15,9 @@ public ref struct ProtoReader
 
     public bool AtEnd => _remaining.IsEmpty;
 
+    /// <summary>What is left to read. At the start of <c>TryMerge</c>, that is the whole message body.</summary>
+    public readonly ReadOnlySpan<byte> Remaining => _remaining;
+
     // false at end of input, or on a malformed tag; field 0 is never valid.
     public bool TryReadTag(out int field, out WireType wireType)
     {
