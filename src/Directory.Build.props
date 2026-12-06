@@ -8,7 +8,7 @@
         <AssemblyOriginatorKeyFile>$(MSBuildThisFileDirectory)ProtoBuf.snk</AssemblyOriginatorKeyFile>
         <Copyright>See https://github.com/protobuf-net/protobuf-net.Zero</Copyright>
         <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
-        <PackageProjectUrl>https://protobuf-net.dev</PackageProjectUrl>
+        <PackageProjectUrl>https://zero.protobuf-net.dev</PackageProjectUrl>
         <RepositoryUrl>https://github.com/protobuf-net/protobuf-net.Zero</RepositoryUrl>
         <RepositoryType>git</RepositoryType>
         <PackageIcon>protobuf-net.png</PackageIcon>
