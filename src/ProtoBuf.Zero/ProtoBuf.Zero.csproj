@@ -7,11 +7,14 @@
     <OutputType>Library</OutputType>
     <RootNamespace>ProtoBuf.Zero</RootNamespace>
     <IsPackable>true</IsPackable>
-    <Description>Experimental: protobuf serialization with no runtime - no GC, no exceptions, no reflection - via a source generator. Runs on ordinary .NET too. For zero apps, see ProtoBuf.Zero.Sdk.</Description>
+    <!-- the package takes the family's protobuf-net.* prefix; the assembly and namespace stay
+         ProtoBuf.Zero, as protobuf-net's own assembly and namespace are not its package id -->
+    <PackageId>protobuf-net.Zero</PackageId>
+    <Description>Experimental: protobuf serialization with no runtime - no GC, no exceptions, no reflection - via a source generator. Runs on ordinary .NET too. For zero apps, see protobuf-net.Zero.Sdk.</Description>
   </PropertyGroup>
   <ItemGroup>
     <!-- compile-time only: on ordinary .NET the real System.Runtime answers, and a zero app gets
-         ZeroCorlib from ProtoBuf.Zero.Sdk - so it is never a package dependency -->
+         ZeroCorlib from protobuf-net.Zero.Sdk - so it is never a package dependency -->
     <ProjectReference Include="../ZeroCorlib/ZeroCorlib.csproj" PrivateAssets="all" />
     <!-- the generator ships inside this package, as an analyzer -->
     <ProjectReference Include="../ProtoBuf.Zero.Generator/ProtoBuf.Zero.Generator.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />

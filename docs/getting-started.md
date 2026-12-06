@@ -14,16 +14,16 @@
 
 ## The project
 
-A zero app is an ordinary project file using the `ProtoBuf.Zero.Sdk` project SDK, plus the
-`ProtoBuf.Zero` package. Put the latest versions from NuGet in place of `0.1.N-alpha`:
+A zero app is an ordinary project file using the `protobuf-net.Zero.Sdk` project SDK, plus the
+`protobuf-net.Zero` package. Put the latest versions from NuGet in place of `0.1.N-alpha`:
 
 ```xml
-<Project Sdk="ProtoBuf.Zero.Sdk/0.1.N-alpha">
+<Project Sdk="protobuf-net.Zero.Sdk/0.1.N-alpha">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="ProtoBuf.Zero" Version="0.1.N-alpha" />
+    <PackageReference Include="protobuf-net.Zero" Version="0.1.N-alpha" />
   </ItemGroup>
 </Project>
 ```
@@ -155,10 +155,10 @@ SDK binds `kernel32` statically, so these resolve at link time:
 
 ## Using it from ordinary .NET
 
-The same `ProtoBuf.Zero` package works in any .NET 10 project, with no SDK:
+The same `protobuf-net.Zero` package works in any .NET 10 project, with no SDK:
 
 ```xml
-<PackageReference Include="ProtoBuf.Zero" Version="0.1.N-alpha" />
+<PackageReference Include="protobuf-net.Zero" Version="0.1.N-alpha" />
 ```
 
 The contract and view above compile unchanged, and repeated members can also be `List<T>` or

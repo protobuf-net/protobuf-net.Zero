@@ -71,10 +71,10 @@ Two things were needed once the corlib stopped being the app itself:
 
 **A zero app's entry point has to be an MSBuild SDK, not a package reference.** The framework
 reference must be gone *before* restore, because restore is what would pull in the real
-`System.Runtime`; a package's `build/` props only exist after restore. So `ProtoBuf.Zero.Sdk` is a
-project SDK (`<Project Sdk="ProtoBuf.Zero.Sdk/…">`) carrying `Zero.props`, `ZeroApp.targets` and
+`System.Runtime`; a package's `build/` props only exist after restore. So `protobuf-net.Zero.Sdk` is a
+project SDK (`<Project Sdk="protobuf-net.Zero.Sdk/…">`) carrying `Zero.props`, `ZeroApp.targets` and
 the corlib. The corlib sits outside `lib/` deliberately, so nothing references it by accident; the
-SDK adds the reference itself. `ProtoBuf.Zero` is an ordinary package with the generator inside,
+SDK adds the reference itself. `protobuf-net.Zero` is an ordinary package with the generator inside,
 and **no dependencies**: the corlib is compile-time only, and every host already has a
 `System.Runtime`.
 
@@ -82,6 +82,9 @@ and **no dependencies**: the corlib is compile-time only, and every host already
 so the packages are proven by a consumer, not by inspecting their contents. 13.8 KB exe. One thing
 it has to handle: an uncommitted change re-packs the *same* version, so it evicts that version
 from the global packages folder first, or restore quietly uses the previous build.
+
+The package ids take the family's `protobuf-net.*` prefix; the projects, assemblies and namespace
+stay `ProtoBuf.Zero`, just as protobuf-net's own package id is not its namespace.
 
 **Nerdbank.GitVersioning works in zero projects**, with two adjustments:
 

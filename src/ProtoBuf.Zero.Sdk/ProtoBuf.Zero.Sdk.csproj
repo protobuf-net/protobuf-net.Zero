@@ -1,11 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- An MSBuild project SDK, so a zero app is just <Project Sdk="ProtoBuf.Zero.Sdk/...">.
+  <!-- An MSBuild project SDK, so a zero app is just <Project Sdk="protobuf-net.Zero.Sdk/...">.
        It has to be an SDK rather than a package reference: the framework reference must be gone
        *before* restore, and a package's build props only arrive after it. Nothing is compiled
        here; this project only packs ZeroCorlib (as System.Runtime) and the zero build plumbing. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <IsPackable>true</IsPackable>
+    <PackageId>protobuf-net.Zero.Sdk</PackageId>
     <PackageType>MSBuildSdk</PackageType>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <EnableDefaultItems>false</EnableDefaultItems>

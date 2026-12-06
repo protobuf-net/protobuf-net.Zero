@@ -14,14 +14,14 @@ It shares protobuf-net's attribute model: you annotate a struct with `[ProtoCont
 `[ProtoMember]`, and a source generator writes the serializer at compile time. The bytes match
 protobuf-net's exactly.
 
-[![ProtoBuf.Zero on NuGet](https://img.shields.io/nuget/vpre/ProtoBuf.Zero?label=ProtoBuf.Zero)](https://www.nuget.org/packages/ProtoBuf.Zero)
-[![ProtoBuf.Zero.Sdk on NuGet](https://img.shields.io/nuget/vpre/ProtoBuf.Zero.Sdk?label=ProtoBuf.Zero.Sdk)](https://www.nuget.org/packages/ProtoBuf.Zero.Sdk)
+[![protobuf-net.Zero on NuGet](https://img.shields.io/nuget/vpre/protobuf-net.Zero?label=protobuf-net.Zero)](https://www.nuget.org/packages/protobuf-net.Zero)
+[![protobuf-net.Zero.Sdk on NuGet](https://img.shields.io/nuget/vpre/protobuf-net.Zero.Sdk?label=protobuf-net.Zero.Sdk)](https://www.nuget.org/packages/protobuf-net.Zero.Sdk)
 
 ## Two ways to use it
 
-- **In a zero app**, with no runtime: use the `ProtoBuf.Zero.Sdk` project SDK. This is the point
+- **In a zero app**, with no runtime: use the `protobuf-net.Zero.Sdk` project SDK. This is the point
   of the project.
-- **In an ordinary .NET 10 app**: reference `ProtoBuf.Zero` like any package. It is the *same
+- **In an ordinary .NET 10 app**: reference `protobuf-net.Zero` like any package. It is the *same
   binary*, and on ordinary .NET it simply runs on the real runtime. Useful for sharing contracts
   between a zero component and everything else, and for testing.
 
