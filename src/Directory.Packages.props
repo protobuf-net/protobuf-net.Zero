@@ -2,6 +2,8 @@
   <ItemGroup>
     <!-- build tooling -->
     <PackageVersion Include="Nerdbank.GitVersioning" Version="3.10.94" PrivateAssets="All" />
+    <!-- the generator's Roslyn floor: old enough to load in any recent SDK/IDE; don't rev without need -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
   </ItemGroup>
   <ItemGroup>
     <!-- the reference implementation the zero build is checked against -->

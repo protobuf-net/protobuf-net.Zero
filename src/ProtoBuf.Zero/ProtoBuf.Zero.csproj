@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- An ordinary class library, compiled against ZeroCorlib instead of the BCL. -->
+  <Import Project="../Zero.props" />
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <RootNamespace>ProtoBuf.Zero</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ZeroCorlib/ZeroCorlib.csproj" />
+  </ItemGroup>
+</Project>

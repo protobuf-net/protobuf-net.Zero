@@ -11,14 +11,18 @@ This is research, not a product. Nothing here is supported, packaged, or stable.
 
 | path | |
 | --- | --- |
-| `src/ZeroMvp` | a no-runtime Native AOT exe with a hand-written protobuf reader/writer for one schema |
+| `src/ZeroCorlib` | the System module: the types C# and ILC need, including a real `Span<T>`; no GC, no exceptions |
+| `src/ProtoBuf.Zero` | the library: `[ProtoContract]`/`[ProtoMember]`, span-based reader/writer, static-abstract serializer interfaces |
+| `src/ProtoBuf.Zero.Generator` | a Roslyn source generator emitting the write half from the attributes |
+| `src/ZeroMvp` | a no-runtime Native AOT exe using all of the above |
 | `src/CrossCheck` | an ordinary .NET console using protobuf-net, to check the two agree on the wire |
+| `src/Zero.props`, `src/ZeroApp.targets` | the build plumbing for zero libraries and zero executables |
 | `notes/findings.md` | what it took, and what a zero world does and does not give you |
 | `build.ps1` | builds everything and runs the round-trip in both directions |
 
 ## Running it
 
-Windows x64, a .NET SDK able to target net8.0, and the MSVC C++ build tools (Native AOT links
+Windows x64, the .NET 10 SDK, and the MSVC C++ build tools (Native AOT links
 with `link.exe`). Then:
 
 ```
@@ -30,4 +34,4 @@ protobuf-net's output, decoding protobuf-net's output (with unknown fields to sk
 of a truncated payload.
 
 The zero build uses the SDK's own Native AOT compiler, not bflat, and supplies its own minimal
-`System` types (`src/ZeroMvp/MinCorlib.cs`), so it needs nothing beyond the SDK and MSVC.
+`System` module (`src/ZeroCorlib`), so it needs nothing beyond the SDK and MSVC.
