@@ -19,6 +19,9 @@
     <RuntimeMetadataVersion>v4.0.30319</RuntimeMetadataVersion>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+    <!-- Nerdbank.GitVersioning still computes the version, but its generated attributes name
+         System.Reflection types that do not exist in this System module. -->
+    <GenerateAssemblyVersionInfo>false</GenerateAssemblyVersionInfo>
 
     <PublishAot>true</PublishAot>
     <IlcSystemModule>ZeroMvp</IlcSystemModule>

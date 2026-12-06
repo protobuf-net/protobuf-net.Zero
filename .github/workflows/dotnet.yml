@@ -1,0 +1,35 @@
+name: .NET
+
+on:
+  push:
+    branches: [ "main" ]
+  # not filtered by branch: the filter matches the PR's base, so a PR targeting an unlisted branch
+  # (a stacked PR, say) would get no checks at all - and no checks looks clean rather than broken
+  pull_request:
+
+jobs:
+  build:
+
+    # Windows: the zero build links with MSVC, which the windows image provides
+    runs-on: windows-latest
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0  # versioning
+    - name: Setup .NET
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: |
+          8.0.x
+          10.0.x
+    - name: Cache NuGet packages
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.nuget/packages
+        key: ${{ runner.os }}-nuget-${{ hashFiles('src/Directory.Packages.props', 'global.json', '**/*.csproj') }}
+        restore-keys: ${{ runner.os }}-nuget-
+    # builds the zero exe, then the round-trip against protobuf-net in both directions
+    - name: Build and cross-check
+      shell: pwsh
+      run: ./build.ps1

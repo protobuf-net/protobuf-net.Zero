@@ -1,0 +1,10 @@
+<Project>
+  <ItemGroup>
+    <!-- build tooling -->
+    <PackageVersion Include="Nerdbank.GitVersioning" Version="3.10.94" PrivateAssets="All" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- the reference implementation the zero build is checked against -->
+    <PackageVersion Include="protobuf-net" Version="3.2.56" />
+  </ItemGroup>
+</Project>
