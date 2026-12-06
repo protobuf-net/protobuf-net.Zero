@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- An MSBuild project SDK, so a zero app is just <Project Sdk="ProtoBuf.Zero.Sdk/...">.
+       It has to be an SDK rather than a package reference: the framework reference must be gone
+       *before* restore, and a package's build props only arrive after it. Nothing is compiled
+       here; this project only packs ZeroCorlib (as System.Runtime) and the zero build plumbing. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>true</IsPackable>
+    <PackageType>MSBuildSdk</PackageType>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <!-- NU5128: no lib folder, by design; NU5100: the corlib is outside lib/ so that nothing
+         references it by accident - the SDK references it explicitly -->
+    <NoWarn>$(NoWarn);NU5128;NU5100</NoWarn>
+    <Description>Experimental: an MSBuild SDK for C# apps with no runtime at all (no GC, no exceptions, no reflection), built with Native AOT on a minimal System.Runtime. Windows x64 only for now.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ZeroCorlib/ZeroCorlib.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <None Include="Sdk/Sdk.props;Sdk/Sdk.targets" Pack="true" PackagePath="Sdk/" />
+    <!-- the same files the repo's own zero projects import, so the two cannot drift -->
+    <None Include="../Zero.props;../ZeroApp.targets" Pack="true" PackagePath="Sdk/" />
+    <None Include="../ZeroCorlib/bin/$(Configuration)/net10.0/System.Runtime.dll" Pack="true" PackagePath="corlib/" Visible="false" />
+  </ItemGroup>
+</Project>

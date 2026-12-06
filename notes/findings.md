@@ -67,6 +67,31 @@ Two things were needed once the corlib stopped being the app itself:
   `ZeroIlcInputs` swaps that for ZeroCorlib, or the transition stubs (`RhpPInvoke` and friends)
   are silently not emitted and the link fails.
 
+## Packaging (0.1-alpha)
+
+**A zero app's entry point has to be an MSBuild SDK, not a package reference.** The framework
+reference must be gone *before* restore, because restore is what would pull in the real
+`System.Runtime`; a package's `build/` props only exist after restore. So `ProtoBuf.Zero.Sdk` is a
+project SDK (`<Project Sdk="ProtoBuf.Zero.Sdk/…">`) carrying `Zero.props`, `ZeroApp.targets` and
+the corlib. The corlib sits outside `lib/` deliberately, so nothing references it by accident; the
+SDK adds the reference itself. `ProtoBuf.Zero` is an ordinary package with the generator inside,
+and **no dependencies**: the corlib is compile-time only, and every host already has a
+`System.Runtime`.
+
+`build.ps1` builds `samples/HelloZero` **from the packed packages alone** — no project references —
+so the packages are proven by a consumer, not by inspecting their contents. 13.8 KB exe. One thing
+it has to handle: an uncommitted change re-packs the *same* version, so it evicts that version
+from the global packages folder first, or restore quietly uses the previous build.
+
+**Nerdbank.GitVersioning works in zero projects**, with two adjustments:
+
+- its `ThisAssembly` class names `System.DateTime` and `System.CodeDom`, so it is switched off
+  (`NBGV_EmitThisAssemblyClass=false`); the version *attributes* are fine once the corlib defines
+  `AssemblyFileVersionAttribute`/`AssemblyInformationalVersionAttribute`;
+- the corlib's **assembly** version is identity, not version — it must stay 9.0.0.0 whatever the
+  package version is. A nested `version.json` `assemblyVersion` was ignored (its `version` was
+  honoured, oddly), so the corlib pins `AssemblyVersion` in a target after `GetBuildVersion`.
+
 ## Attributes and codegen
 
 `System.Attribute` is just a class in the corlib, so any library can declare attributes. Nothing

@@ -5,6 +5,8 @@
 #      and writes golden.bin carrying fields ZeroMvp does not know about
 #   3. ZeroMvp runs again and must decode golden.bin, skipping those fields
 #   4. NormalHost - an ordinary .NET app using the *same* ProtoBuf.Zero.dll - must agree with both
+# then packs ProtoBuf.Zero and ProtoBuf.Zero.Sdk, and builds samples/HelloZero from those packages
+# alone, as a consumer would.
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 
@@ -40,3 +42,44 @@ try {
 finally {
     Pop-Location
 }
+
+# ---- the packages, and a consumer that uses nothing else ----
+$packages = Join-Path $root 'artifacts/packages'
+Remove-Item $packages -Recurse -Force -ErrorAction SilentlyContinue
+foreach ($project in 'ProtoBuf.Zero', 'ProtoBuf.Zero.Sdk') {
+    dotnet pack "$root/src/$project" -c Release -o $packages
+    if ($LASTEXITCODE) { throw "$project pack failed" }
+}
+$sdkPackage = Get-ChildItem $packages -Filter 'ProtoBuf.Zero.Sdk.*.nupkg' | Select-Object -First 1
+$version = $sdkPackage.Name -replace '^ProtoBuf\.Zero\.Sdk\.(.+)\.nupkg$', '$1'
+"packages: $version"
+
+# An uncommitted change rebuilds the same version: evict it from the global cache, or restore
+# would quietly use the previous build of these packages.
+$cache = (dotnet nuget locals global-packages --list) -replace '^global-packages:\s*', ''
+foreach ($id in 'protobuf.zero', 'protobuf.zero.sdk') {
+    Remove-Item (Join-Path $cache "$id/$version") -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+$consumer = Join-Path $root 'artifacts/consumer'
+Remove-Item $consumer -Recurse -Force -ErrorAction SilentlyContinue
+Copy-Item "$root/samples/HelloZero" $consumer -Recurse
+$globalJson = Get-Content "$root/global.json" -Raw | ConvertFrom-Json
+$globalJson | Add-Member -NotePropertyName 'msbuild-sdks' -NotePropertyValue @{ 'ProtoBuf.Zero.Sdk' = $version }
+$globalJson | ConvertTo-Json -Depth 5 | Set-Content "$consumer/global.json"
+@"
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="local" value="$packages" />
+    <add key="NuGet" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+</configuration>
+"@ | Set-Content "$consumer/NuGet.config"
+
+dotnet publish $consumer -c Release -p:ProtoBufZeroVersion=$version
+if ($LASTEXITCODE) { throw "HelloZero (from packages) publish failed" }
+$hello = "$consumer/bin/Release/net10.0/win-x64/publish/HelloZero.exe"
+& $hello
+if ($LASTEXITCODE) { throw "HelloZero (from packages) failed (exit $LASTEXITCODE)" }
+"HelloZero.exe (from packages {0}): {1:N0} bytes" -f $version, (Get-Item $hello).Length

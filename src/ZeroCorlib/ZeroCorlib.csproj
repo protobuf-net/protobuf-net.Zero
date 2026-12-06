@@ -11,10 +11,19 @@
     <AssemblyName>System.Runtime</AssemblyName>
     <!-- ...and the same identity, or nothing unifies with it: Microsoft's public key (public-signed,
          as dotnet/runtime itself builds - no private key involved), and a version no higher than
-         the host's (see AssemblyInfo.cs). -->
+         the host's: 9.0, the floor for `allows ref struct` (see ZeroPinAssemblyVersion). -->
     <SignAssembly>true</SignAssembly>
     <PublicSign>true</PublicSign>
     <DelaySign>false</DelaySign>
     <AssemblyOriginatorKeyFile>System.Runtime.publickey</AssemblyOriginatorKeyFile>
   </PropertyGroup>
+
+  <!-- nbgv versions the package like everything else, but the *assembly* version is identity here:
+       the loader refuses a reference to a newer System.Runtime than the host has. (A nested
+       version.json's assemblyVersion was not honoured, so pin it after nbgv computes it.) -->
+  <Target Name="ZeroPinAssemblyVersion" AfterTargets="GetBuildVersion">
+    <PropertyGroup>
+      <AssemblyVersion>9.0.0.0</AssemblyVersion>
+    </PropertyGroup>
+  </Target>
 </Project>

@@ -15,8 +15,9 @@
     <RuntimeMetadataVersion>v4.0.30319</RuntimeMetadataVersion>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
-    <!-- nbgv still computes the version; its attributes name System.Reflection types we lack -->
-    <GenerateAssemblyVersionInfo>false</GenerateAssemblyVersionInfo>
+    <!-- nbgv's version attributes are fine (the corlib defines them); its ThisAssembly class names
+         System.DateTime and System.CodeDom, which a zero world does not have -->
+    <NBGV_EmitThisAssemblyClass>false</NBGV_EmitThisAssemblyClass>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <!-- No Microsoft.NETCore.App at all: its System.Runtime would collide with ours. -->
     <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
