@@ -5,7 +5,7 @@
 #      and writes golden.bin carrying fields ZeroMvp does not know about
 #   3. ZeroMvp runs again and must decode golden.bin, skipping those fields
 #   4. NormalHost - an ordinary .NET app using the *same* ProtoBuf.Zero.dll - must agree with both
-# then packs ProtoBuf.Zero and ProtoBuf.Zero.Sdk, and builds samples/HelloZero from those packages
+# then packs protobuf-net.Zero and protobuf-net.Zero.Sdk, and builds samples/HelloZero from those packages
 # alone, as a consumer would.
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -50,14 +50,14 @@ foreach ($project in 'ProtoBuf.Zero', 'ProtoBuf.Zero.Sdk') {
     dotnet pack "$root/src/$project" -c Release -o $packages
     if ($LASTEXITCODE) { throw "$project pack failed" }
 }
-$sdkPackage = Get-ChildItem $packages -Filter 'ProtoBuf.Zero.Sdk.*.nupkg' | Select-Object -First 1
-$version = $sdkPackage.Name -replace '^ProtoBuf\.Zero\.Sdk\.(.+)\.nupkg$', '$1'
+$sdkPackage = Get-ChildItem $packages -Filter 'protobuf-net.Zero.Sdk.*.nupkg' | Select-Object -First 1
+$version = $sdkPackage.Name -replace '^protobuf-net\.Zero\.Sdk\.(.+)\.nupkg$', '$1'
 "packages: $version"
 
 # An uncommitted change rebuilds the same version: evict it from the global cache, or restore
 # would quietly use the previous build of these packages.
 $cache = (dotnet nuget locals global-packages --list) -replace '^global-packages:\s*', ''
-foreach ($id in 'protobuf.zero', 'protobuf.zero.sdk') {
+foreach ($id in 'protobuf-net.zero', 'protobuf-net.zero.sdk') {
     Remove-Item (Join-Path $cache "$id/$version") -Recurse -Force -ErrorAction SilentlyContinue
 }
 
@@ -65,7 +65,7 @@ $consumer = Join-Path $root 'artifacts/consumer'
 Remove-Item $consumer -Recurse -Force -ErrorAction SilentlyContinue
 Copy-Item "$root/samples/HelloZero" $consumer -Recurse
 $globalJson = Get-Content "$root/global.json" -Raw | ConvertFrom-Json
-$globalJson | Add-Member -NotePropertyName 'msbuild-sdks' -NotePropertyValue @{ 'ProtoBuf.Zero.Sdk' = $version }
+$globalJson | Add-Member -NotePropertyName 'msbuild-sdks' -NotePropertyValue @{ 'protobuf-net.Zero.Sdk' = $version }
 $globalJson | ConvertTo-Json -Depth 5 | Set-Content "$consumer/global.json"
 @"
 <configuration>

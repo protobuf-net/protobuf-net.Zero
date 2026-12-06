@@ -32,14 +32,14 @@ Two packages, versioned by Nerdbank.GitVersioning (`0.1.N-alpha`), packed by `bu
 `artifacts/packages` and uploaded by CI. Running the CI workflow by hand on `main` publishes them
 to NuGet, through trusted publishing.
 
-- **`ProtoBuf.Zero`** — the library, with the generator inside as an analyzer. No dependencies:
+- **`protobuf-net.Zero`** — the library, with the generator inside as an analyzer. No dependencies:
   it was compiled against a subset of `System.Runtime`, so it works on ordinary .NET 10 as is.
-- **`ProtoBuf.Zero.Sdk`** — an MSBuild SDK for zero apps. A complete one is:
+- **`protobuf-net.Zero.Sdk`** — an MSBuild SDK for zero apps. A complete one is:
 
   ```xml
-  <Project Sdk="ProtoBuf.Zero.Sdk/0.1.N-alpha">
+  <Project Sdk="protobuf-net.Zero.Sdk/0.1.N-alpha">
     <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
-    <ItemGroup><PackageReference Include="ProtoBuf.Zero" Version="0.1.N-alpha" /></ItemGroup>
+    <ItemGroup><PackageReference Include="protobuf-net.Zero" Version="0.1.N-alpha" /></ItemGroup>
   </Project>
   ```
 
