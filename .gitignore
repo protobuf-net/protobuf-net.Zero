@@ -1,0 +1,6 @@
+bin/
+obj/
+*.user
+.vs/
+# payloads written by the samples at run time
+*.bin
